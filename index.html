@@ -1,0 +1,509 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solid State Numerical Solutions</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Montserrat:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background: linear-gradient(135deg, #1a1a1a 0%, #2c2c2c 100%);
+            color: #fff;
+            line-height: 1.6;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        #canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.4;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            position: relative;
+            z-index: 1;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Orbitron', sans-serif;
+            color: #00aaff;
+            margin-bottom: 20px;
+            animation: glow 2s ease-in-out infinite;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            text-align: center;
+        }
+
+        h2 {
+            font-size: 1.8rem;
+        }
+
+        h3 {
+            font-size: 1.4rem;
+        }
+
+        @keyframes glow {
+            0%, 100% { text-shadow: 0 0 5px #00aaff, 0 0 10px #00aaff; }
+            50% { text-shadow: 0 0 20px #00aaff, 0 0 30px #00aaff; }
+        }
+
+        p, li {
+            font-size: 1rem;
+            margin-bottom: 15px;
+        }
+
+        .solution-box {
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid transparent;
+            border-image: linear-gradient(45deg, #00aaff, #ffcc00) 1;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .key-term {
+            color: #ffcc00;
+            font-weight: bold;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .mathjax {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 1.1rem;
+        }
+
+        sub, sup {
+            font-size: 0.7em;
+            vertical-align: baseline;
+            position: relative;
+            top: -0.4em;
+        }
+
+        sub {
+            top: 0.4em;
+        }
+
+        ol {
+            margin: 15px 0;
+            padding-left: 20px;
+        }
+
+        footer {
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        footer a {
+            color: #00aaff;
+            margin: 0 10px;
+            font-size: 1.2rem;
+        }
+
+        footer img {
+            width: 30px;
+            vertical-align: middle;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 2rem;
+            }
+
+            h2 {
+                font-size: 1.5rem;
+            }
+
+            h3 {
+                font-size: 1.2rem;
+            }
+
+            p, li {
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div class="container">
+        <h1>Solid State Numerical Solutions</h1>
+        <h2>Solutions to Practice Problems</h2>
+        <p>Below are the solutions to the 20 numerical questions based on the Solid State Chemistry notes, solved using the simplest methods with relevant formulas and calculations. All math symbols are rendered clearly using MathJax.</p>
+
+        <div class="solution-box">
+            <h3>Question 1: Density of FCC Metal</h3>
+            <p>A metal (M = 63.5 g/mol, FCC, a = 361 pm). Calculate density. (\(N_A = 6.022 \times 10^{23}\))</p>
+            <ol>
+                <li><strong>Formula:</strong> \(\rho = \frac{n \times M}{a^3 \times N_A}\)</li>
+                <li><strong>Given:</strong> \(n = 4\) (FCC), \(M = 63.5 \, \text{g/mol}\), \(a = 361 \, \text{pm} = 3.61 \times 10^{-8} \, \text{cm}\), \(N_A = 6.022 \times 10^{23}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = (3.61 \times 10^{-8})^3 = 4.705 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>\(\rho = \frac{4 \times 63.5}{4.705 \times 10^{-23} \times 6.022 \times 10^{23}} = \frac{254}{2.834 \times 10^1} = 8.96 \, \text{g/cm}^3\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">8.96 g/cm³</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 2: Number of BCC Unit Cells</h3>
+            <p>Calculate unit cells in 1.0 g of BCC metal (\(\rho = 7.86 \, \text{g/cm}^3\), a = 286 pm).</p>
+            <ol>
+                <li><strong>Formula:</strong> Number of unit cells = \(\frac{x}{\rho \times a^3}\)</li>
+                <li><strong>Given:</strong> \(x = 1.0 \, \text{g}\), \(\rho = 7.86 \, \text{g/cm}^3\), \(a = 286 \, \text{pm} = 2.86 \times 10^{-8} \, \text{cm}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = (2.86 \times 10^{-8})^3 = 2.337 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>Unit cells = \(\frac{1.0}{7.86 \times 2.337 \times 10^{-23}} = \frac{1}{1.837 \times 10^{-22}} = 5.44 \times 10^{21}\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">5.44 × 10²¹ unit cells</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 3: Empirical Formula (FCC)</h3>
+            <p>A at corners, B at face centers of FCC. Find formula.</p>
+            <ol>
+                <li><strong>Calculate:</strong> A atoms: \(8 \times \frac{1}{8} = 1\). B atoms: \(6 \times \frac{1}{2} = 3\)</li>
+                <li><strong>Ratio:</strong> A : B = 1 : 3</li>
+                <li><strong>Answer:</strong> <span class="key-term">AB₃</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 4: Density of BCC Iron</h3>
+            <p>Iron (BCC, a = 287 pm, M = 55.85 g/mol). Find density.</p>
+            <ol>
+                <li><strong>Formula:</strong> \(\rho = \frac{n \times M}{a^3 \times N_A}\)</li>
+                <li><strong>Given:</strong> \(n = 2\), \(M = 55.85 \, \text{g/mol}\), \(a = 2.87 \times 10^{-8} \, \text{cm}\), \(N_A = 6.022 \times 10^{23}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = (2.87 \times 10^{-8})^3 = 2.363 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>\(\rho = \frac{2 \times 55.85}{2.363 \times 10^{-23} \times 6.022 \times 10^{23}} = \frac{111.7}{1.424 \times 10^1} = 7.84 \, \text{g/cm}^3\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">7.84 g/cm³</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 5: Voids in HCP</h3>
+            <p>HCP lattice, 0.25 mol. Calculate: (a) octahedral voids, (b) tetrahedral voids, (c) total voids.</p>
+            <ol>
+                <li><strong>Atoms:</strong> \(0.25 \times 6.022 \times 10^{23} = 1.5055 \times 10^{23}\)</li>
+                <li><strong>Octahedral voids:</strong> \(= \text{Atoms} = 1.5055 \times 10^{23}\)</li>
+                <li><strong>Tetrahedral voids:</strong> \(= 2 \times \text{Atoms} = 2 \times 1.5055 \times 10^{23} = 3.011 \times 10^{23}\)</li>
+                <li><strong>Total voids:</strong> \(1.5055 \times 10^{23} + 3.011 \times 10^{23} = 4.5165 \times 10^{23}\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">(a) 1.5055 × 10²³, (b) 3.011 × 10²³, (c) 4.5165 × 10²³</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 6: Molar Mass of FCC Metal</h3>
+            <p>FCC metal (a = 400 pm, \(\rho = 10.5 \, \text{g/cm}^3\)). Find molar mass.</p>
+            <ol>
+                <li><strong>Formula:</strong> \(\rho = \frac{n \times M}{a^3 \times N_A}\), so \(M = \frac{\rho \times a^3 \times N_A}{n}\)</li>
+                <li><strong>Given:</strong> \(n = 4\), \(\rho = 10.5 \, \text{g/cm}^3\), \(a = 4.00 \times 10^{-8} \, \text{cm}\), \(N_A = 6.022 \times 10^{23}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = (4.00 \times 10^{-8})^3 = 6.4 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>\(M = \frac{10.5 \times 6.4 \times 10^{-23} \times 6.022 \times 10^{23}}{4} = \frac{404.88}{4} = 101.22 \, \text{g/mol}\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">101.22 g/mol</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 7: Simple Cubic Packing Efficiency</h3>
+            <p>Calculate packing efficiency of simple cubic lattice (\(r = \frac{a}{2}\)).</p>
+            <ol>
+                <li><strong>Formula:</strong> Packing efficiency = \(\frac{\text{Volume of particles}}{\text{Unit cell volume}} \times 100\)</li>
+                <li><strong>Volume of 1 atom:</strong> \(\frac{4}{3}\pi r^3 = \frac{4}{3}\pi \left(\frac{a}{2}\right)^3 = \frac{\pi a^3}{6}\)</li>
+                <li><strong>Unit cell volume:</strong> \(a^3\)</li>
+                <li><strong>Efficiency:</strong> \(\frac{\pi a^3 / 6}{a^3} \times 100 = \frac{\pi}{6} \times 100 = 52.36\%\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">52.36%</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 8: Formula with Octahedral Voids</h3>
+            <p>X in CCP, Y in 1/2 octahedral voids. Find formula.</p>
+            <ol>
+                <li><strong>X atoms:</strong> CCP = FCC, so 4 atoms.</li>
+                <li><strong>Octahedral voids:</strong> \(= \text{X atoms} = 4\)</li>
+                <li><strong>Y atoms:</strong> \(\frac{1}{2} \times 4 = 2\)</li>
+                <li><strong>Ratio:</strong> X : Y = 4 : 2 = 2 : 1</li>
+                <li><strong>Answer:</strong> <span class="key-term">X₂Y</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 9: Copper FCC Calculations</h3>
+            <p>Copper (FCC, a = 361.5 pm, r = 128 pm). Calculate: (a) edge length, (b) % volume occupied, (c) % empty space.</p>
+            <ol>
+                <li><strong>Edge length:</strong> \(r = \frac{a}{2\sqrt{2}}\), so \(a = r \times 2\sqrt{2} = 128 \times 2 \times 1.414 = 361.5 \, \text{pm}\) (verified).</li>
+                <li><strong>Atom volume:</strong> \(\frac{4}{3}\pi r^3 = \frac{4}{3} \times 3.142 \times (1.28 \times 10^{-8})^3 = 8.78 \times 10^{-24} \, \text{cm}^3\)</li>
+                <li><strong>Total atom volume:</strong> 4 atoms = \(4 \times 8.78 \times 10^{-24} = 3.512 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li><strong>Unit cell volume:</strong> \(a^3 = (3.615 \times 10^{-8})^3 = 4.724 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li><strong>% Volume occupied:</strong> \(\frac{3.512 \times 10^{-23}}{4.724 \times 10^{-23}} \times 100 = 74.34\%\)</li>
+                <li><strong>% Empty space:</strong> \(100 - 74.34 = 25.66\%\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">(a) 361.5 pm, (b) 74.34%, (c) 25.66%</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 10: BCC Edge Length</h3>
+            <p>BCC metal (\(\rho = 8.92 \, \text{g/cm}^3\), M = 58.7 g/mol). Find edge length.</p>
+            <ol>
+                <li><strong>Formula:</strong> \(\rho = \frac{n \times M}{a^3 \times N_A}\), so \(a^3 = \frac{n \times M}{\rho \times N_A}\)</li>
+                <li><strong>Given:</strong> \(n = 2\), \(M = 58.7 \, \text{g/mol}\), \(\rho = 8.92 \, \text{g/cm}^3\), \(N_A = 6.022 \times 10^{23}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = \frac{2 \times 58.7}{8.92 \times 6.022 \times 10^{23}} = \frac{117.4}{5.372 \times 10^{24}} = 2.185 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>\(a = (2.185 \times 10^{-23})^{1/3} = 2.794 \times 10^{-8} \, \text{cm} = 279.4 \, \text{pm}\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">279.4 pm</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 11: Number of Atoms</h3>
+            <p>Metal (FCC, a = 405 pm, \(\rho = 2.7 \, \text{g/cm}^3\)), 10 g. Find atoms.</p>
+            <ol>
+                <li><strong>Formula:</strong> Number of atoms = \(\frac{x \times n}{\rho \times a^3}\)</li>
+                <li><strong>Given:</strong> \(x = 10 \, \text{g}\), \(n = 4\), \(\rho = 2.7 \, \text{g/cm}^3\), \(a = 4.05 \times 10^{-8} \, \text{cm}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = (4.05 \times 10^{-8})^3 = 6.644 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>Atoms = \(\frac{10 \times 4}{2.7 \times 6.644 \times 10^{-23}} = \frac{40}{1.794 \times 10^{-22}} = 2.23 \times 10^{23}\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">2.23 × 10²³ atoms</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 12: Formula with Tetrahedral Voids</h3>
+            <p>P in FCC, Q in all tetrahedral voids. Find formula.</p>
+            <ol>
+                <li><strong>P atoms:</strong> FCC = 4 atoms.</li>
+                <li><strong>Tetrahedral voids:</strong> \(2 \times \text{P atoms} = 2 \times 4 = 8\)</li>
+                <li><strong>Q atoms:</strong> All tetrahedral voids = 8</li>
+                <li><strong>Ratio:</strong> P : Q = 4 : 8 = 1 : 2</li>
+                <li><strong>Answer:</strong> <span class="key-term">PQ₂</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 13: Simple Cubic Volume and Efficiency</h3>
+            <p>Simple cubic (a = 400 pm). Find atom volume and packing efficiency.</p>
+            <ol>
+                <li><strong>Radius:</strong> \(r = \frac{a}{2} = \frac{400}{2} = 200 \, \text{pm} = 2 \times 10^{-8} \, \text{cm}\)</li>
+                <li><strong>Atom volume:</strong> \(\frac{4}{3}\pi r^3 = \frac{4}{3} \times 3.142 \times (2 \times 10^{-8})^3 = 3.351 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li><strong>Unit cell volume:</strong> \(a^3 = (4 \times 10^{-8})^3 = 6.4 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li><strong>Efficiency:</strong> \(\frac{3.351 \times 10^{-23}}{6.4 \times 10^{-23}} \times 100 = 52.36\%\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">3.351 × 10⁻²³ cm³, 52.36%</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 14: Verify BCC Atoms</h3>
+            <p>Sodium (BCC, a = 429 pm, \(\rho = 0.97 \, \text{g/cm}^3\), M = 23 g/mol). Verify atoms/unit cell.</p>
+            <ol>
+                <li><strong>Formula:</strong> \(\rho = \frac{n \times M}{a^3 \times N_A}\), so \(n = \frac{\rho \times a^3 \times N_A}{M}\)</li>
+                <li><strong>Given:</strong> \(\rho = 0.97 \, \text{g/cm}^3\), \(a = 4.29 \times 10^{-8} \, \text{cm}\), \(M = 23 \, \text{g/mol}\), \(N_A = 6.022 \times 10^{23}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = (4.29 \times 10^{-8})^3 = 7.895 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>\(n = \frac{0.97 \times 7.895 \times 10^{-23} \times 6.022 \times 10^{23}}{23} = \frac{4.614}{23} = 2.01 \approx 2\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">2 atoms (BCC)</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 15: FCC Metal Calculations</h3>
+            <p>FCC metal (r = 141.4 pm, M = 107.9 g/mol). Find: (a) edge length, (b) unit cell volume, (c) density.</p>
+            <ol>
+                <li><strong>Edge length:</strong> \(r = \frac{a}{2\sqrt{2}}\), so \(a = r \times 2\sqrt{2} = 141.4 \times 2 \times 1.414 = 399.9 \, \text{pm} = 3.999 \times 10^{-8} \, \text{cm}\)</li>
+                <li><strong>Unit cell volume:</strong> \(a^3 = (3.999 \times 10^{-8})^3 = 6.395 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li><strong>Density:</strong> \(\rho = \frac{4 \times 107.9}{6.395 \times 10^{-23} \times 6.022 \times 10^{23}} = \frac{431.6}{3.851 \times 10^1} = 11.2 \, \text{g/cm}^3\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">(a) 399.9 pm, (b) 6.395 × 10⁻²³ cm³, (c) 11.2 g/cm³</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 16: Voids in CCP</h3>
+            <p>CCP lattice, 0.1 mol. Find tetrahedral and octahedral voids.</p>
+            <ol>
+                <li><strong>Atoms:</strong> \(0.1 \times 6.022 \times 10^{23} = 6.022 \times 10^{22}\)</li>
+                <li><strong>Octahedral voids:</strong> \(= \text{Atoms} = 6.022 \times 10^{22}\)</li>
+                <li><strong>Tetrahedral voids:</strong> \(= 2 \times \text{Atoms} = 2 \times 6.022 \times 10^{22} = 1.2044 \times 10^{23}\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">Tetrahedral: 1.2044 × 10²³, Octahedral: 6.022 × 10²²</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 17: HCP Formula</h3>
+            <p>A in HCP, B in 1/4 tetrahedral voids. Find formula.</p>
+            <ol>
+                <li><strong>A atoms:</strong> HCP = 6 atoms/unit cell (for simplicity, use 1 for ratio).</li>
+                <li><strong>Tetrahedral voids:</strong> \(2 \times \text{A atoms} = 2 \times 1 = 2\)</li>
+                <li><strong>B atoms:</strong> \(\frac{1}{4} \times 2 = 0.5\)</li>
+                <li><strong>Ratio:</strong> A : B = 1 : 0.5 = 2 : 1</li>
+                <li><strong>Answer:</strong> <span class="key-term">A₂B</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 18: BCC Packing Efficiency</h3>
+            <p>Calculate BCC packing efficiency (\(\sqrt{3}a = 4r\)).</p>
+            <ol>
+                <li><strong>Radius:</strong> \(r = \frac{\sqrt{3}a}{4}\)</li>
+                <li><strong>Atom volume:</strong> \(\frac{4}{3}\pi r^3 = \frac{4}{3}\pi \left(\frac{\sqrt{3}a}{4}\right)^3 = \frac{\sqrt{3}\pi a^3}{16}\)</li>
+                <li><strong>Total volume:</strong> 2 atoms = \(\frac{2 \times \sqrt{3}\pi a^3}{16} = \frac{\sqrt{3}\pi a^3}{8}\)</li>
+                <li><strong>Efficiency:</strong> \(\frac{\sqrt{3}\pi a^3 / 8}{a^3} \times 100 = \frac{\sqrt{3}\pi}{8} \times 100 = 68\%\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">68%</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 19: FCC Unit Cells</h3>
+            <p>FCC metal (a = 408 pm, M = 197 g/mol, \(\rho = 19.3 \, \text{g/cm}^3\)). Find unit cells in 1 g.</p>
+            <ol>
+                <li><strong>Formula:</strong> Unit cells = \(\frac{x}{\rho \times a^3}\)</li>
+                <li><strong>Given:</strong> \(x = 1 \, \text{g}\), \(\rho = 19.3 \, \text{g/cm}^3\), \(a = 4.08 \times 10^{-8} \, \text{cm}\)</li>
+                <li><strong>Calculate:</strong> \(a^3 = (4.08 \times 10^{-8})^3 = 6.794 \times 10^{-23} \, \text{cm}^3\)</li>
+                <li>Unit cells = \(\frac{1}{19.3 \times 6.794 \times 10^{-23}} = \frac{1}{1.311 \times 10^{-21}} = 7.63 \times 10^{20}\)</li>
+                <li><strong>Answer:</strong> <span class="key-term">7.63 × 10²⁰ unit cells</span></li>
+            </ol>
+        </div>
+
+        <div class="solution-box">
+            <h3>Question 20: BCC Formula</h3>
+            <p>X at corners, Y at body center of BCC. Find formula.</p>
+            <ol>
+                <li><strong>X atoms:</strong> \(8 \times \frac{1}{8} = 1\)</li>
+                <li><strong>Y atoms:</strong> Body center = 1</li>
+                <li><strong>Ratio:</strong> X : Y = 1 : 1</li>
+                <li><strong>Answer:</strong> <span class="key-term">XY</span></li>
+            </ol>
+        </div>
+
+        <footer>
+            <p>Contact: 9321844566</p>
+            <a href="https://www.instagram.com/scie.nceanimator"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a5/Instagram_icon.png" alt="Instagram"></a>
+            <a href="https://whatsapp.com/channel/0029Vb5vG"><img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp"></a>
+        </footer>
+    </div>
+
+    <script>
+        // 3D Animated Background with Molecules and Particles
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const moleculeGeometry = new THREE.SphereGeometry(0.3, 32, 32);
+        const moleculeMaterial = new THREE.MeshBasicMaterial({ color: 0x00aaff, transparent: true, opacity: 0.8 });
+        const molecules = [];
+        for (let i = 0; i < 20; i++) {
+            const molecule = new THREE.Mesh(moleculeGeometry, moleculeMaterial);
+            molecule.position.set(
+                (Math.random() - 0.5) * 20,
+                (Math.random() - 0.5) * 20,
+                (Math.random() - 0.5) * 20
+            );
+            scene.add(molecule);
+            molecules.push(molecule);
+        }
+
+        const particleGeometry = new THREE.SphereGeometry(0.1, 16, 16);
+        const particleMaterial = new THREE.MeshBasicMaterial({ color: 0xffcc00, transparent: true, opacity: 0.6 });
+        const particles = [];
+        for (let i = 0; i < 50; i++) {
+            const particle = new THREE.Mesh(particleGeometry, particleMaterial);
+            particle.position.set(
+                (Math.random() - 0.5) * 30,
+                (Math.random() - 0.5) * 30,
+                (Math.random() - 0.5) * 30
+            );
+            scene.add(particle);
+            particles.push(particle);
+        }
+
+        camera.position.z = 15;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            molecules.forEach(m => {
+                m.rotation.x += 0.01;
+                m.rotation.y += 0.01;
+                m.position.z += 0.05;
+                if (m.position.z > 15) m.position.z -= 30;
+            });
+            particles.forEach(p => {
+                p.position.z += 0.03;
+                if (p.position.z > 15) p.position.z -= 30;
+            });
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+        });
+    </script>
+</body>
+</html>
